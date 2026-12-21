@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import re
+import time
 from typing import Any, Optional
 
 import requests
@@ -278,7 +279,8 @@ def _call_gemini_structured(
     from google.genai import types
 
     last_exc: Optional[Exception] = None
-    for model_name in models_to_try:
+    dead_models: list[str] = []
+    for model_name in list(models_to_try):
         try:
             response = client.models.generate_content(
                 model=model_name,
@@ -290,13 +292,30 @@ def _call_gemini_structured(
                 ),
             )
             if response.parsed is not None:
+                # Promote working model to the front for subsequent batches.
+                if models_to_try[0] != model_name:
+                    models_to_try.remove(model_name)
+                    models_to_try.insert(0, model_name)
                 return response.parsed, model_name
             if response.text:
+                if models_to_try[0] != model_name:
+                    models_to_try.remove(model_name)
+                    models_to_try.insert(0, model_name)
                 return schema.model_validate_json(response.text), model_name
             raise RuntimeError(f"Empty response from Gemini model {model_name}")
         except Exception as exc:
+            err_text = str(exc)
             logger.warning("Gemini model '%s' failed: %s", model_name, exc)
             last_exc = exc
+            if "404" in err_text or "NOT_FOUND" in err_text:
+                dead_models.append(model_name)
+            elif any(code in err_text for code in ("401", "402", "API_KEY_INVALID")):
+                # Fatal account/key error; skip remaining Gemini models immediately.
+                break
+
+    for dead in dead_models:
+        if dead in models_to_try:
+            models_to_try.remove(dead)
 
     raise RuntimeError(f"All Gemini models failed ({models_to_try}): {last_exc}")
 
@@ -500,9 +519,13 @@ def review_and_compile(
     if api_key:
         try:
             from google import genai
+            from google.genai import types
 
             BatchReviewResponse = _get_gemini_schema()
-            client = genai.Client(api_key=api_key)
+            client = genai.Client(
+                api_key=api_key,
+                http_options=types.HttpOptions(timeout=90_000),
+            )
             models_to_try = [primary_model] + [
                 m for m in (fallback_models or []) if m != primary_model
             ]
@@ -512,8 +535,16 @@ def review_and_compile(
             any_batch_succeeded = False
             batch_errors: list[str] = []
 
-            for start in range(0, len(papers), batch_size):
+            total_batches = (len(papers) + batch_size - 1) // batch_size
+            for batch_idx, start in enumerate(range(0, len(papers), batch_size), start=1):
                 chunk = papers[start : start + batch_size]
+                logger.info(
+                    "Scoring Gemini batch %d/%d (%d papers) using %s...",
+                    batch_idx,
+                    total_batches,
+                    len(chunk),
+                    models_to_try[0] if models_to_try else primary_model,
+                )
                 prompt = _build_batch_prompt(
                     chunk, profile, topics, allowed_methods, min_relevance_score
                 )
@@ -545,7 +576,12 @@ def review_and_compile(
                             )
                         )
                 except Exception as exc:
-                    batch_errors.append(str(exc))
+                    err_text = str(exc)
+                    batch_errors.append(err_text)
+                    if any(code in err_text for code in ("401", "402", "API_KEY_INVALID")):
+                        break
+                if batch_idx < total_batches:
+                    time.sleep(1.5)
 
             if any_batch_succeeded:
                 deduped: dict[str, ReviewedPaper] = {}
