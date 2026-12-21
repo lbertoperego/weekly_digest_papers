@@ -155,11 +155,14 @@ interests:
     10. Strategy (organizational strategy, strategic management, public sector strategy,
         strategic planning, competitive or institutional positioning).
 
-    Prioritize original empirical, experimental, and theoretical research articles.
-    Exclude book reviews, errata, corrections, obituaries, and purely natural-science papers
-    unrelated to these social-science, governance, management, or AI topics.
+    ONLY include complete, original research papers (empirical, experimental,
+    methodological, or formal theoretical articles).
+    STRICTLY EXCLUDE editorials, editors' notes, commentaries, perspectives,
+    viewpoints, essays, letters, replies/rejoinders, book reviews, errata,
+    corrections, obituaries, and purely natural-science papers unrelated to
+    these social-science, governance, management, or AI topics.
 
-  # Topic labels Gemini uses to tag each selected paper.
+  # Topic labels used to tag each selected paper.
   topics:
     - "Bureaucratic Behaviour"
     - "Corruption"
@@ -171,6 +174,15 @@ interests:
     - "Targeting & Gaming"
     - "Government Reform"
     - "Strategy"
+
+  # Methodology flags inferred strictly from the paper's abstract.
+  methodologies:
+    - "Survey Experiment"
+    - "Field Experiment"
+    - "Quasi/Natural Experiment"
+    - "Descriptive"
+    - "Qualitative"
+    - "Computational Methods"
 
   # Used as hints for Gemini AND for automatic keyword fallback when Gemini is unavailable.
   keywords:
@@ -246,16 +258,30 @@ interests:
 
   # Regex patterns (case-insensitive) to discard non-research items before scoring.
   exclude_title_patterns:
-    - "^erratum\\b"
-    - "^corrigendum\\b"
+    - "^errat(um|a)\\b"
+    - "^corrigend(um|a)\\b"
     - "^correction\\b"
     - "^author correction\\b"
     - "^publisher correction\\b"
     - "^retraction\\b"
     - "^book review"
+    - "^book symposium"
     - "^review of\\b"
     - "^editorial\\b"
-    - "^editors?'? note"
+    - "^guest editorial\\b"
+    - "^editors?'? (note|introduction|comment|letter|forum)"
+    - "^from the editor"
+    - "^introduction to (the )?(special issue|symposium)"
+    - "^symposium introduction"
+    - "^commentary\\s*:"
+    - "^comment on\\b"
+    - "^perspective\\s*:"
+    - "^viewpoint\\s*:"
+    - "^reply to\\b"
+    - "^response to\\b"
+    - "^rejoinder\\b"
+    - "^foreword\\b"
+    - "^preface\\b"
     - "^letter to the editor"
     - "^in memoriam"
     - "^obituary"

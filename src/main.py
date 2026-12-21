@@ -87,6 +87,7 @@ def run(args: argparse.Namespace) -> int:
     interests_cfg = config.get("interests", {})
     profile = str(interests_cfg.get("profile", ""))
     topics = [str(t) for t in interests_cfg.get("topics", [])]
+    methodologies = [str(m) for m in interests_cfg.get("methodologies", [])]
     keywords = [str(k) for k in interests_cfg.get("keywords", [])]
     exclude_patterns = [str(p) for p in interests_cfg.get("exclude_title_patterns", [])]
 
@@ -114,11 +115,12 @@ def run(args: argparse.Namespace) -> int:
         len(new_candidates),
     )
 
-    selected, highlights, mode, model_used, fallback_reason = review_and_compile(
+    selected, mode, model_used, fallback_reason = review_and_compile(
         papers=new_candidates,
         profile=profile,
         topics=topics,
         keywords=keywords,
+        methodologies=methodologies or None,
         primary_model=str(llm_cfg.get("model", "gemini-3.8-flash")),
         fallback_models=[str(m) for m in llm_cfg.get("fallback_models", [])],
         github_models_fallback=llm_cfg.get("github_models_fallback", "openai/gpt-4o-mini"),
@@ -135,7 +137,6 @@ def run(args: argparse.Namespace) -> int:
         total_fetched=len(fetched_papers),
         total_new_candidates=len(new_candidates),
         selected_papers=selected,
-        highlights=highlights,
         mode=mode,
         model_used=model_used,
         fallback_reason=fallback_reason,

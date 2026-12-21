@@ -86,13 +86,6 @@ def render_markdown(
         lines.append(f"> **Note (Keyword Fallback):** {reason}")
         lines.append("")
 
-    if result.highlights:
-        lines.append("## This Week at a Glance")
-        lines.append("")
-        for bullet in result.highlights:
-            lines.append(f"- {bullet}")
-        lines.append("")
-
     if not result.selected_papers:
         lines.append(
             "No new papers matched your research interests this week across the tracked journals."
@@ -112,8 +105,13 @@ def render_markdown(
                 lines.append(
                     f"**{' · '.join(badges)}** | {p.authors_display} | Published: {p.published_date}"
                 )
+                meta_tags: list[str] = []
+                if item.methodologies:
+                    meta_tags.append(f"*Methodology:* {', '.join(item.methodologies)}")
                 if item.matched_topics:
-                    lines.append(f"*Topics:* {', '.join(item.matched_topics)}")
+                    meta_tags.append(f"*Topics:* {', '.join(item.matched_topics)}")
+                if meta_tags:
+                    lines.append(" | ".join(meta_tags))
                 lines.append("")
                 if item.summary:
                     lines.append(item.summary)
@@ -166,20 +164,6 @@ def render_html(
             f"<strong>Keyword Fallback Mode:</strong> {reason}</div>"
         )
 
-    highlights_html = ""
-    if result.highlights:
-        bullets = "".join(
-            f'<li style="margin-bottom:6px;line-height:1.5;">{esc(b)}</li>'
-            for b in result.highlights
-        )
-        highlights_html = (
-            '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;'
-            'padding:16px 20px;margin:20px 0;">'
-            '<h2 style="margin:0 0 10px 0;font-size:16px;color:#0f172a;">This Week at a Glance</h2>'
-            f'<ul style="margin:0;padding-left:20px;color:#334155;font-size:14px;">{bullets}</ul>'
-            "</div>"
-        )
-
     sections_html: list[str] = []
     if not result.selected_papers:
         sections_html.append(
@@ -207,12 +191,20 @@ def render_html(
                     'font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;'
                     f'margin-left:6px;">{item.relevance_score}/10</span>'
                 )
+                method_pills = "".join(
+                    '<span style="display:inline-block;background:#ede9fe;color:#5b21b6;'
+                    'font-size:11px;font-weight:600;padding:2px 8px;border-radius:4px;'
+                    'margin:4px 6px 0 0;">'
+                    f"Method: {esc(m)}</span>"
+                    for m in item.methodologies
+                )
                 topic_pills = "".join(
                     '<span style="display:inline-block;background:#f1f5f9;color:#334155;'
                     'font-size:11px;padding:2px 8px;border-radius:4px;margin:4px 6px 0 0;">'
                     f"{esc(t)}</span>"
                     for t in item.matched_topics
                 )
+                all_pills = f"{method_pills}{topic_pills}"
                 oa_link = (
                     f' &nbsp;·&nbsp; <a href="{esc(p.oa_url)}" style="color:#0284c7;'
                     'text-decoration:none;font-weight:600;">Open Access PDF</a>'
@@ -261,7 +253,7 @@ def render_html(
                     f"{esc(p.title)}</a></div>"
                     f'<div style="font-size:12px;line-height:1.45;color:#64748b;">{authors_html} '
                     f'· {esc(p.published_date)}{oa_link}</div>'
-                    f'<div style="margin-top:4px;">{topic_pills}</div>'
+                    f'<div style="margin-top:4px;">{all_pills}</div>'
                     f"{summary_p}{why_p}"
                     "</div>"
                 )
@@ -299,7 +291,6 @@ def render_html(
       </div>
       {mode_banner}
     </div>
-    {highlights_html}
     {"".join(sections_html)}
     {warnings_html}
     <div style="margin-top:28px;padding-top:14px;border-top:1px solid #e2e8f0;font-size:12px;color:#94a3b8;text-align:center;">

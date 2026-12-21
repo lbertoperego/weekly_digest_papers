@@ -29,6 +29,7 @@ class Paper:
     oa_url: Optional[str] = None
     openalex_domain: Optional[str] = None
     openalex_field: Optional[str] = None
+    openalex_type: Optional[str] = None
     high_volume_journal: bool = False
 
     def displayed_authors_with_affiliations(self) -> tuple[list[tuple[str, str]], int]:
@@ -61,6 +62,7 @@ class ReviewedPaper:
     paper: Paper
     relevance_score: int
     matched_topics: list[str]
+    methodologies: list[str]
     summary: str
     why_it_matters: str
 
@@ -73,8 +75,7 @@ class DigestResult:
     total_fetched: int
     total_new_candidates: int
     selected_papers: list[ReviewedPaper] = field(default_factory=list)
-    highlights: list[str] = field(default_factory=list)
-    mode: str = "gemini"  # "gemini" | "keyword_fallback" | "empty"
+    mode: str = "gemini"  # "gemini" | "github_models" | "keyword_fallback" | "empty"
     model_used: Optional[str] = None
     fallback_reason: Optional[str] = None
     warnings: list[str] = field(default_factory=list)

@@ -10,6 +10,7 @@ from src.fetcher import (
     clean_abstract,
     extract_authors_and_affiliations,
     is_advance_article,
+    is_complete_research_paper,
     is_excluded_title,
     merge_openalex_authorships,
     parse_crossref_date,
@@ -20,7 +21,7 @@ from src.formatter import build_subject, render_html, render_markdown
 from src.main import load_config, parse_journals
 from src.models import DigestResult, Paper, ReviewedPaper
 from src.state import load_seen_dois, normalize_doi, save_seen_dois
-from src.summarizer import summarize_with_keywords
+from src.summarizer import infer_methodologies_from_abstract, summarize_with_keywords
 
 
 class TestConfig(unittest.TestCase):
@@ -52,6 +53,17 @@ class TestConfig(unittest.TestCase):
             re.compile(pattern, re.IGNORECASE)
 
         self.assertEqual(len(cfg["interests"]["topics"]), 10)
+        self.assertEqual(
+            cfg["interests"]["methodologies"],
+            [
+                "Survey Experiment",
+                "Field Experiment",
+                "Quasi/Natural Experiment",
+                "Descriptive",
+                "Qualitative",
+                "Computational Methods",
+            ],
+        )
 
 
 class TestFetcherHelpers(unittest.TestCase):
@@ -144,6 +156,87 @@ class TestFetcherHelpers(unittest.TestCase):
             "Victor Lapuente Gine (University of Gothenburg), Kohei Suzuki (Leiden University)",
         )
 
+    def test_editorial_and_non_research_filter(self) -> None:
+        editorial_oa = Paper(
+            doi="10.1126/ed1",
+            title="Science is more than the answer",
+            authors=["H. Holden Thorp"],
+            journal_name="Science",
+            journal_short_name="Science",
+            discipline="General Science",
+            published_date="2026-12-17",
+            url="https://doi.org/10.1126/ed1",
+            openalex_type="editorial",
+            high_volume_journal=True,
+        )
+        editor_in_chief = Paper(
+            doi="10.1126/ed2",
+            title="Reflections on AI in Science",
+            authors=["H. Holden Thorp"],
+            author_affiliations={"H. Holden Thorp": "H. Holden Thorp is Editor-in-Chief of the Science journals"},
+            journal_name="Science",
+            journal_short_name="Science",
+            discipline="General Science",
+            published_date="2026-12-17",
+            url="https://doi.org/10.1126/ed2",
+            high_volume_journal=True,
+        )
+        short_perspective = Paper(
+            doi="10.1126/ed3",
+            title="Rise of the AI zombies",
+            authors=["Ned Block"],
+            journal_name="Science",
+            journal_short_name="Science",
+            discipline="General Science",
+            published_date="2026-12-17",
+            url="https://doi.org/10.1126/ed3",
+            abstract="Artificial intelligence agents may be smart, but that does not mean they are conscious.",
+            high_volume_journal=True,
+        )
+        full_research = Paper(
+            doi="10.1093/jopart/muag039",
+            title="Merit and the Tyranny of Friends",
+            authors=["Victor Lapuente Gine"],
+            journal_name="Journal of Public Administration Research and Theory",
+            journal_short_name="JPART",
+            discipline="Public Administration",
+            published_date="2026-12-17",
+            url="https://doi.org/10.1093/jopart/muag039",
+            abstract="We address this gap with a conjoint survey experiment with 9,381 local civil servants.",
+            openalex_type="article",
+        )
+        self.assertFalse(is_complete_research_paper(editorial_oa))
+        self.assertFalse(is_complete_research_paper(editor_in_chief))
+        self.assertFalse(is_complete_research_paper(short_perspective))
+        self.assertTrue(is_complete_research_paper(full_research))
+
+    def test_infer_methodologies_from_abstract_only(self) -> None:
+        self.assertEqual(infer_methodologies_from_abstract(""), [])
+        self.assertIn(
+            "Survey Experiment",
+            infer_methodologies_from_abstract("We field a conjoint survey experiment with 9,381 civil servants."),
+        )
+        self.assertIn(
+            "Field Experiment",
+            infer_methodologies_from_abstract("We run a randomized controlled trial across 200 municipalities."),
+        )
+        self.assertIn(
+            "Quasi/Natural Experiment",
+            infer_methodologies_from_abstract("Using a difference-in-differences and regression discontinuity design."),
+        )
+        self.assertIn(
+            "Qualitative",
+            infer_methodologies_from_abstract("Using qualitative data from a case study and 40 interviews."),
+        )
+        self.assertIn(
+            "Computational Methods",
+            infer_methodologies_from_abstract("Applying a convolutional neural network and computer vision to imagery."),
+        )
+        self.assertIn(
+            "Descriptive",
+            infer_methodologies_from_abstract("Through a systematic review of 89 observational studies."),
+        )
+
     def test_high_volume_prefilter(self) -> None:
         bio_paper = Paper(
             doi="10.1038/bio1",
@@ -225,7 +318,7 @@ class TestStateAndSummarizer(unittest.TestCase):
             discipline="Public Administration",
             published_date="2026-12-19",
             url="https://doi.org/10.1093/jpart/1",
-            abstract="We evaluate civil service reform and meritocratic bureaucratic selection.",
+            abstract="We evaluate civil service reform using a conjoint survey experiment on bureaucratic selection.",
             is_advance=True,
             oa_url="https://example.org/paper1.pdf",
         )
@@ -241,23 +334,22 @@ class TestStateAndSummarizer(unittest.TestCase):
             abstract="Exchange rate dynamics under inflation targeting regimes.",
         )
 
-        selected, highlights = summarize_with_keywords(
+        selected = summarize_with_keywords(
             papers=[p1, p2],
             keywords=["patronage", "bureaucratic selection", "administrative capacity", "civil service reform"],
             topics=["Patronage", "Bureaucratic Selection"],
         )
         self.assertEqual(len(selected), 1)
         self.assertEqual(selected[0].paper.doi, p1.doi)
-        self.assertTrue(highlights)
+        self.assertIn("Survey Experiment", selected[0].methodologies)
 
         result = DigestResult(
             run_date="2026-12-21",
             lookback_days=10,
-            total_journals=18,
+            total_journals=22,
             total_fetched=2,
             total_new_candidates=2,
             selected_papers=selected,
-            highlights=highlights,
             mode="keyword_fallback",
             fallback_reason="Test fallback",
         )
@@ -268,8 +360,12 @@ class TestStateAndSummarizer(unittest.TestCase):
         self.assertIn("1 relevant paper", subject)
         self.assertIn("Advance Article", md)
         self.assertIn("Jane Doe (Oxford University)", md)
+        self.assertIn("*Methodology:* Survey Experiment", md)
+        self.assertNotIn("This Week at a Glance", md)
         self.assertIn("Advance Article", html_doc)
         self.assertIn("(Oxford University)", html_doc)
+        self.assertIn("Method: Survey Experiment", html_doc)
+        self.assertNotIn("This Week at a Glance", html_doc)
         self.assertIn("Open Access PDF", html_doc)
         self.assertIn("Public Administration", html_doc)
 

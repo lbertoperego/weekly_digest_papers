@@ -30,6 +30,22 @@ HIGH_VOLUME_KEEP_FIELDS = {
     "Psychology",
 }
 
+# OpenAlex work types that are NOT complete research papers.
+EXCLUDED_OPENALEX_TYPES = {
+    "editorial",
+    "letter",
+    "erratum",
+    "paratext",
+    "book-review",
+    "retraction",
+    "peer-review",
+}
+
+EDITORIAL_AFFILIATION_RE = re.compile(
+    r"\b(?:editor-in-chief|executive editor|senior editor|managing editor|deputy editor|editorial board|editors? of the)\b",
+    re.IGNORECASE,
+)
+
 # Unambiguous governance/social-science stems that override a natural-science
 # OpenAlex classification in high-volume journals (Nature, Science, PNAS).
 HIGH_VOLUME_STRICT_STEMS = (
@@ -411,7 +427,7 @@ def enrich_with_openalex(
         params: dict[str, Any] = {
             "filter": f"doi:{doi_filter}",
             "per-page": len(chunk),
-            "select": "doi,abstract_inverted_index,open_access,primary_topic,authorships",
+            "select": "doi,abstract_inverted_index,open_access,primary_topic,authorships,type",
         }
         if contact_email:
             params["mailto"] = contact_email
@@ -454,11 +470,36 @@ def enrich_with_openalex(
                 if isinstance(field_obj, dict) and field_obj.get("display_name"):
                     paper.openalex_field = str(field_obj["display_name"])
 
+            if work.get("type"):
+                paper.openalex_type = str(work["type"]).strip().lower()
+
             merge_openalex_authorships(paper, work.get("authorships"))
 
         time.sleep(0.15)
 
     return warnings
+
+
+def is_complete_research_paper(paper: Paper) -> bool:
+    """Filter out editorials, commentaries, letters, and short non-research columns."""
+    if paper.openalex_type and paper.openalex_type in EXCLUDED_OPENALEX_TYPES:
+        return False
+
+    # Catch editorials whose author affiliation explicitly identifies journal editorial staff
+    # (e.g., "Editor-in-Chief of the Science journals").
+    if paper.authors and len(paper.authors) <= 2:
+        for aff in paper.author_affiliations.values():
+            if aff and EDITORIAL_AFFILIATION_RE.search(aff):
+                return False
+
+    # In general-science magazines (Nature/Science/PNAS), perspectives, news essays,
+    # and editorials frequently have a single-sentence standfirst (< 30 words) instead
+    # of a full structured research abstract.
+    if paper.high_volume_journal and paper.abstract:
+        if len(paper.abstract.split()) < 30:
+            return False
+
+    return True
 
 
 def should_keep_high_volume_paper(paper: Paper, keywords: list[str]) -> bool:
@@ -529,8 +570,16 @@ def fetch_all_papers(
     )
     warnings.extend(oa_warnings)
 
-    filtered = [p for p in all_papers if should_keep_high_volume_paper(p, keywords)]
-    skipped_hv = len(all_papers) - len(filtered)
+    research_only = [p for p in all_papers if is_complete_research_paper(p)]
+    skipped_non_research = len(all_papers) - len(research_only)
+    if skipped_non_research:
+        logger.info(
+            "Filtered out %d editorial/non-research item(s).",
+            skipped_non_research,
+        )
+
+    filtered = [p for p in research_only if should_keep_high_volume_paper(p, keywords)]
+    skipped_hv = len(research_only) - len(filtered)
     if skipped_hv:
         logger.info(
             "Pre-filtered %d non-relevant natural-science items from high-volume journals.",
