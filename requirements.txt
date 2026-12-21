@@ -1,0 +1,5 @@
+requests>=2.32.0
+PyYAML>=6.0.2
+google-genai>=1.0.0
+pydantic>=2.7.0
+python-dotenv>=1.0.1

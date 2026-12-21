@@ -1,0 +1,302 @@
+# Weekly Academic Journal Digest Configuration
+# Edit this file directly on GitHub anytime to customize journals, topics, or email settings.
+
+# How many days back to query Crossref.
+# Using 10 days (instead of 7) creates a 3-day buffer for publisher indexing delays;
+# state/seen_dois.json guarantees no paper is ever sent twice.
+lookback_days: 10
+
+# Ignore back-catalog re-deposits whose actual publication date is older than this many days.
+max_age_days: 60
+
+# Optional: contact email for Crossref & OpenAlex "polite pool" (faster, prioritized API routing).
+# If left empty, the script automatically falls back to the EMAIL_FROM environment variable.
+contact_email: ""
+
+# Journals organized by discipline (Crossref queries both print and online ISSNs in one call).
+# Set `high_volume: true` for broad general-science journals (Nature/Science/PNAS) so the fetcher
+# skips pure physics/biology/chemistry items and keeps social-science, AI, and topic-relevant papers.
+journals:
+  - discipline: "Public Administration"
+    name: "Journal of Public Administration Research and Theory"
+    short_name: "JPART"
+    issns: ["1053-1858", "1477-9803"]
+
+  - discipline: "Public Administration"
+    name: "Public Administration Review"
+    short_name: "PAR"
+    issns: ["0033-3352", "1540-6210"]
+
+  - discipline: "Public Administration"
+    name: "Public Management Review"
+    short_name: "PMR"
+    issns: ["1471-9037", "1471-9045"]
+
+  - discipline: "Policy"
+    name: "Journal of Public Policy"
+    short_name: "JPP"
+    issns: ["0143-814X", "1469-7815"]
+
+  - discipline: "Policy"
+    name: "Public Policy Journal"
+    short_name: "PPJ"
+    issns: ["2746-4490"]
+
+  - discipline: "Policy"
+    name: "Journal of Policy Analysis and Management"
+    short_name: "JPAM"
+    issns: ["0276-8739", "1520-6688"]
+
+  - discipline: "Political Science"
+    name: "American Political Science Review"
+    short_name: "APSR"
+    issns: ["0003-0554", "1537-5943"]
+
+  - discipline: "Political Science"
+    name: "American Journal of Political Science"
+    short_name: "AJPS"
+    issns: ["0092-5853", "1540-5907"]
+
+  - discipline: "Political Science"
+    name: "The Journal of Politics"
+    short_name: "JOP"
+    issns: ["0022-3816", "1468-2508"]
+
+  - discipline: "Political Science"
+    name: "British Journal of Political Science"
+    short_name: "BJPS"
+    issns: ["0007-1234", "1469-2112"]
+
+  - discipline: "Economics"
+    name: "American Economic Review"
+    short_name: "AER"
+    issns: ["0002-8282"]
+
+  - discipline: "Economics"
+    name: "American Economic Journal: Applied Economics"
+    short_name: "AEJ: Applied"
+    issns: ["1945-7782", "1945-7790"]
+
+  - discipline: "Economics"
+    name: "The Quarterly Journal of Economics"
+    short_name: "QJE"
+    issns: ["0033-5533", "1531-4650"]
+
+  - discipline: "Economics"
+    name: "Journal of Political Economy"
+    short_name: "JPE"
+    issns: ["0022-3808", "1537-534X"]
+
+  - discipline: "Economics"
+    name: "Journal of Law, Economics, and Organization"
+    short_name: "JLEO"
+    issns: ["8756-6222", "1465-7341"]
+
+  - discipline: "Management"
+    name: "Strategic Management Journal"
+    short_name: "SMJ"
+    issns: ["0143-2095", "1097-0266"]
+
+  - discipline: "Management"
+    name: "Academy of Management Journal"
+    short_name: "AMJ"
+    issns: ["0001-4273", "1948-0989"]
+
+  - discipline: "Management"
+    name: "Management Science"
+    short_name: "MS"
+    issns: ["0025-1909", "1526-5501"]
+
+  - discipline: "Management"
+    name: "Administrative Science Quarterly"
+    short_name: "ASQ"
+    issns: ["0001-8392", "1930-3815"]
+
+  - discipline: "General Science"
+    name: "Nature"
+    short_name: "Nature"
+    issns: ["0028-0836", "1476-4687"]
+    high_volume: true
+
+  - discipline: "General Science"
+    name: "PNAS"
+    short_name: "PNAS"
+    issns: ["0027-8424", "1091-6490"]
+    high_volume: true
+
+  - discipline: "General Science"
+    name: "Science"
+    short_name: "Science"
+    issns: ["0036-8075", "1095-9203"]
+    high_volume: true
+
+interests:
+  # Plain-English description sent to Gemini for semantic relevance scoring.
+  profile: |
+    I am a scholar interested in public administration, public policy, political economy,
+    and management. Specifically, I want papers that study:
+    1. Bureaucratic behaviour / behavior (discretion, street-level bureaucrats, motivation,
+       red tape, administrative burden, compliance, decision-making inside agencies).
+    2. Corruption (bribery, procurement corruption, embezzlement, integrity, auditing,
+       anti-corruption interventions, accountability).
+    3. Administrative capacity and state capacity (institutional effectiveness, organizational
+       capability, bureaucratic quality, fiscal/implementation capacity).
+    4. Artificial intelligence (AI adoption in government or organizations, algorithmic
+       decision-making, automation, LLMs, AI governance/regulation, human-AI interaction).
+    5. Patronage (political appointments, politicization, clientelism, nepotism, spoils systems).
+    6. Bureaucratic selection (civil service recruitment, meritocracy, exams, screening,
+       retention, personnel economics of the state).
+    7. Performance management (KPIs, incentives, performance pay, evaluations, monitoring,
+       organizational targets).
+    8. Targeting and gaming (Goodhart's law, metric manipulation, threshold gaming, cream-skimming,
+       strategic misreporting, welfare/program targeting).
+    9. Government reform (civil service reform, administrative reform, digitalization,
+       reorganization, decentralization, privatization, state modernization).
+    10. Strategy (organizational strategy, strategic management, public sector strategy,
+        strategic planning, competitive or institutional positioning).
+
+    Prioritize original empirical, experimental, and theoretical research articles.
+    Exclude book reviews, errata, corrections, obituaries, and purely natural-science papers
+    unrelated to these social-science, governance, management, or AI topics.
+
+  # Topic labels Gemini uses to tag each selected paper.
+  topics:
+    - "Bureaucratic Behaviour"
+    - "Corruption"
+    - "Administrative Capacity"
+    - "Artificial Intelligence"
+    - "Patronage"
+    - "Bureaucratic Selection"
+    - "Performance Management"
+    - "Targeting & Gaming"
+    - "Government Reform"
+    - "Strategy"
+
+  # Used as hints for Gemini AND for automatic keyword fallback when Gemini is unavailable.
+  keywords:
+    - "bureaucratic behaviour"
+    - "bureaucratic behavior"
+    - "bureaucracy"
+    - "bureaucrat"
+    - "street-level bureaucrat"
+    - "civil servant"
+    - "civil service"
+    - "administrative burden"
+    - "red tape"
+    - "corruption"
+    - "anti-corruption"
+    - "bribery"
+    - "clientelism"
+    - "public procurement"
+    - "administrative capacity"
+    - "state capacity"
+    - "bureaucratic capacity"
+    - "institutional capacity"
+    - "artificial intelligence"
+    - "machine learning"
+    - "large language model"
+    - "generative ai"
+    - "algorithmic decision"
+    - "algorithmic governance"
+    - "automation"
+    - "patronage"
+    - "politicization"
+    - "political appointment"
+    - "spoils system"
+    - "nepotism"
+    - "bureaucratic selection"
+    - "meritocracy"
+    - "merit-based"
+    - "civil service exam"
+    - "public sector recruitment"
+    - "personnel economics"
+    - "performance management"
+    - "performance pay"
+    - "performance metric"
+    - "performance indicator"
+    - "performance target"
+    - "key performance"
+    - "welfare targeting"
+    - "program targeting"
+    - "policy targeting"
+    - "target-hitting"
+    - "gaming the system"
+    - "metric gaming"
+    - "strategic gaming"
+    - "upcoding"
+    - "goodhart"
+    - "cream-skimming"
+    - "cream skimming"
+    - "metric manipulation"
+    - "strategic misreporting"
+    - "government reform"
+    - "administrative reform"
+    - "public sector reform"
+    - "civil service reform"
+    - "institutional reform"
+    - "decentralization"
+    - "digital government"
+    - "e-government"
+    - "strategic management"
+    - "strategic planning"
+    - "organizational strategy"
+    - "corporate strategy"
+    - "competitive strategy"
+    - "public strategy"
+
+  # Regex patterns (case-insensitive) to discard non-research items before scoring.
+  exclude_title_patterns:
+    - "^erratum\\b"
+    - "^corrigendum\\b"
+    - "^correction\\b"
+    - "^author correction\\b"
+    - "^publisher correction\\b"
+    - "^retraction\\b"
+    - "^book review"
+    - "^review of\\b"
+    - "^editorial\\b"
+    - "^editors?'? note"
+    - "^letter to the editor"
+    - "^in memoriam"
+    - "^obituary"
+    - "^acknowledg(e)?ment"
+    - "^list of reviewers"
+    - "^referee(s)? report"
+    - "^daily briefing"
+    - "^seven days"
+    - "^news in brief"
+    - "^books and arts"
+    - "^back matter"
+    - "^front matter"
+    - "^issue information"
+    - "^table of contents"
+
+llm:
+  # Primary free-tier Gemini model (via official `google-genai` SDK).
+  model: "gemini-3.8-flash"
+  # Automatically tried in order if the primary model is unavailable or rate-limited.
+  fallback_models:
+    - "gemini-2.5-flash"
+    - "gemini-3.5-flash-lite"
+  # Automatic 100% free AI fallback inside GitHub Actions using the built-in GITHUB_TOKEN
+  # (zero external API keys required; used automatically if GEMINI_API_KEY is missing or depleted).
+  github_models_fallback: "openai/gpt-4o-mini"
+  # Minimum relevance score (1-10) required for a paper to appear in the Monday digest.
+  min_relevance_score: 6
+  # Cap the digest length so the Monday email stays concise and readable.
+  max_papers_in_digest: 20
+  # Papers sent per LLM request (batching keeps total weekly API calls tiny).
+  batch_size: 35
+
+email:
+  # Supported providers: "gmail" (via Gmail App Password SMTP) or "resend" (via Resend API).
+  provider: "gmail"
+  subject_prefix: "[Monday Paper Digest]"
+  # Send a short confirmation email even on quiet weeks with 0 matches.
+  send_when_empty: true
+
+archive:
+  # Also save each weekly compilation as digests/YYYY-MM-DD.md in the repo.
+  save_markdown: true
+  # Keep seen DOIs for 365 days so state/seen_dois.json stays lightweight forever.
+  seen_doi_retention_days: 365

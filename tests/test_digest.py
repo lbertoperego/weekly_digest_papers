@@ -1,0 +1,216 @@
+from __future__ import annotations
+
+import re
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+
+from src.fetcher import (
+    clean_abstract,
+    is_advance_article,
+    is_excluded_title,
+    parse_crossref_date,
+    reconstruct_openalex_abstract,
+    should_keep_high_volume_paper,
+)
+from src.formatter import build_subject, render_html, render_markdown
+from src.main import load_config, parse_journals
+from src.models import DigestResult, Paper, ReviewedPaper
+from src.state import load_seen_dois, normalize_doi, save_seen_dois
+from src.summarizer import summarize_with_keywords
+
+
+class TestConfig(unittest.TestCase):
+    def test_default_config_is_valid(self) -> None:
+        config_path = Path(__file__).resolve().parent.parent / "config.yaml"
+        cfg = load_config(config_path)
+        journals, discipline_order = parse_journals(cfg)
+
+        self.assertEqual(len(journals), 22)
+        self.assertEqual(
+            discipline_order,
+            [
+                "Public Administration",
+                "Policy",
+                "Political Science",
+                "Economics",
+                "Management",
+                "General Science",
+            ],
+        )
+
+        issn_re = re.compile(r"^\d{4}-\d{3}[\dX]$")
+        for j in journals:
+            self.assertTrue(j.issns, f"Missing ISSNs for {j.name}")
+            for issn in j.issns:
+                self.assertRegex(issn, issn_re, f"Malformed ISSN {issn} for {j.name}")
+
+        for pattern in cfg["interests"]["exclude_title_patterns"]:
+            re.compile(pattern, re.IGNORECASE)
+
+        self.assertEqual(len(cfg["interests"]["topics"]), 10)
+
+
+class TestFetcherHelpers(unittest.TestCase):
+    def test_clean_abstract_strips_jats_and_prefix(self) -> None:
+        raw = "<jats:title>Abstract</jats:title><jats:p>We study &amp; measure <i>patronage</i>.</jats:p>"
+        self.assertEqual(clean_abstract(raw), "We study & measure patronage.")
+
+    def test_reconstruct_openalex_abstract(self) -> None:
+        inv = {"Bureaucratic": [0], "capacity": [1], "improves": [2], "capacity.": [4], "reform": [3]}
+        self.assertEqual(
+            reconstruct_openalex_abstract(inv),
+            "Bureaucratic capacity improves reform capacity.",
+        )
+
+    def test_parse_crossref_date_variants(self) -> None:
+        self.assertEqual(parse_crossref_date({"date-parts": [[2026, 12, 18]]}), date(2026, 12, 18))
+        self.assertEqual(parse_crossref_date({"date-parts": [[2026, 12]]}), date(2026, 12, 1))
+        self.assertIsNone(parse_crossref_date(None))
+
+    def test_is_advance_article_detection(self) -> None:
+        advance_item = {
+            "published-online": {"date-parts": [[2026, 12, 19]]},
+        }
+        issue_item = {
+            "published-online": {"date-parts": [[2026, 6, 10]]},
+            "published-print": {"date-parts": [[2026, 12, 1]]},
+            "issue": "4",
+            "page": "512-530",
+        }
+        self.assertTrue(is_advance_article(advance_item))
+        self.assertFalse(is_advance_article(issue_item))
+
+    def test_is_excluded_title(self) -> None:
+        patterns = [re.compile(r"^erratum\b", re.IGNORECASE), re.compile(r"^book review", re.IGNORECASE)]
+        self.assertTrue(is_excluded_title("Erratum: Performance Pay in Agencies", patterns))
+        self.assertTrue(is_excluded_title("Book Review: Bureaucracy Today", patterns))
+        self.assertFalse(is_excluded_title("AI Adoption and Bureaucratic Discretion", patterns))
+
+    def test_high_volume_prefilter(self) -> None:
+        bio_paper = Paper(
+            doi="10.1038/bio1",
+            title="Cryo-EM structure of a mitochondrial enzyme",
+            authors=["A. Researcher"],
+            journal_name="Nature",
+            journal_short_name="Nature",
+            discipline="General Science",
+            published_date="2026-12-18",
+            url="https://doi.org/10.1038/bio1",
+            abstract="Structural insights into enzymatic catalysis in yeast cells.",
+            openalex_domain="Life Sciences",
+            openalex_field="Biochemistry, Genetics and Molecular Biology",
+            high_volume_journal=True,
+        )
+        ai_paper = Paper(
+            doi="10.1038/ai1",
+            title="Large language models in public administration decision-making",
+            authors=["B. Scholar"],
+            journal_name="Nature",
+            journal_short_name="Nature",
+            discipline="General Science",
+            published_date="2026-12-18",
+            url="https://doi.org/10.1038/ai1",
+            abstract="Evidence on algorithmic governance and bureaucratic discretion.",
+            openalex_domain="Physical Sciences",
+            openalex_field="Computer Science",
+            high_volume_journal=True,
+        )
+        fresh_unindexed = Paper(
+            doi="10.1126/fresh1",
+            title="New empirical evidence on institutional design",
+            authors=["C. Author"],
+            journal_name="Science",
+            journal_short_name="Science",
+            discipline="General Science",
+            published_date="2026-12-20",
+            url="https://doi.org/10.1126/fresh1",
+            high_volume_journal=True,
+        )
+        keywords = ["artificial intelligence", "bureaucracy", "patronage"]
+        self.assertFalse(should_keep_high_volume_paper(bio_paper, keywords))
+        self.assertTrue(should_keep_high_volume_paper(ai_paper, keywords))
+        self.assertTrue(should_keep_high_volume_paper(fresh_unindexed, keywords))
+
+
+class TestStateAndSummarizer(unittest.TestCase):
+    def test_seen_dois_persistence_and_pruning(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            state_file = Path(tmp) / "seen_dois.json"
+            initial = {
+                "10.1093/old": "2024-01-01",
+                "https://doi.org/10.1093/RECENT": "2026-12-10",
+            }
+            save_seen_dois(
+                path=state_file,
+                seen=initial,
+                new_dois=["DOI:10.1093/NEW-PAPER"],
+                today=date(2026, 12, 21),
+                retention_days=365,
+            )
+            loaded = load_seen_dois(state_file)
+            self.assertNotIn("10.1093/old", loaded)
+            self.assertIn("10.1093/recent", loaded)
+            self.assertEqual(loaded["10.1093/new-paper"], "2026-12-21")
+            self.assertEqual(normalize_doi("https://doi.org/10.1/ABC"), "10.1/abc")
+
+    def test_keyword_fallback_ranking_and_rendering(self) -> None:
+        p1 = Paper(
+            doi="10.1093/jpart/1",
+            title="Patronage, Bureaucratic Selection, and Administrative Capacity",
+            authors=["Jane Doe", "John Smith"],
+            journal_name="Journal of Public Administration Research and Theory",
+            journal_short_name="JPART",
+            discipline="Public Administration",
+            published_date="2026-12-19",
+            url="https://doi.org/10.1093/jpart/1",
+            abstract="We evaluate civil service reform and meritocratic bureaucratic selection.",
+            is_advance=True,
+            oa_url="https://example.org/paper1.pdf",
+        )
+        p2 = Paper(
+            doi="10.1000/unrelated",
+            title="Monetary Transmission in Open Economies",
+            authors=["E. Economist"],
+            journal_name="American Economic Review",
+            journal_short_name="AER",
+            discipline="Economics",
+            published_date="2026-12-19",
+            url="https://doi.org/10.1000/unrelated",
+            abstract="Exchange rate dynamics under inflation targeting regimes.",
+        )
+
+        selected, highlights = summarize_with_keywords(
+            papers=[p1, p2],
+            keywords=["patronage", "bureaucratic selection", "administrative capacity", "civil service reform"],
+            topics=["Patronage", "Bureaucratic Selection"],
+        )
+        self.assertEqual(len(selected), 1)
+        self.assertEqual(selected[0].paper.doi, p1.doi)
+        self.assertTrue(highlights)
+
+        result = DigestResult(
+            run_date="2026-12-21",
+            lookback_days=10,
+            total_journals=18,
+            total_fetched=2,
+            total_new_candidates=2,
+            selected_papers=selected,
+            highlights=highlights,
+            mode="keyword_fallback",
+            fallback_reason="Test fallback",
+        )
+        subject = build_subject(result)
+        md = render_markdown(result)
+        html_doc = render_html(result)
+
+        self.assertIn("1 relevant paper", subject)
+        self.assertIn("Advance Article", md)
+        self.assertIn("Advance Article", html_doc)
+        self.assertIn("Open Access PDF", html_doc)
+        self.assertIn("Public Administration", html_doc)
+
+
+if __name__ == "__main__":
+    unittest.main()
