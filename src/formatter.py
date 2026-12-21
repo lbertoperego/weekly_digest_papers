@@ -3,7 +3,7 @@ from __future__ import annotations
 import html
 from collections import defaultdict
 
-from .models import DigestResult, ReviewedPaper
+from .models import DigestResult, Journal, ReviewedPaper
 
 DEFAULT_DISCIPLINE_ORDER = [
     "Public Administration",
@@ -52,6 +52,33 @@ def _group_by_discipline(
                 )
             )
     return ordered_groups
+
+
+def _group_journals_by_discipline(
+    journals: list[Journal],
+    discipline_order: list[str] | None = None,
+) -> list[tuple[str, list[Journal]]]:
+    order = discipline_order or DEFAULT_DISCIPLINE_ORDER
+    grouped: dict[str, list[Journal]] = defaultdict(list)
+    for journal in journals:
+        grouped[journal.discipline].append(journal)
+
+    ordered: list[tuple[str, list[Journal]]] = []
+    seen: set[str] = set()
+    for disc in order:
+        if disc in grouped:
+            ordered.append((disc, grouped[disc]))
+            seen.add(disc)
+    for disc, items in sorted(grouped.items()):
+        if disc not in seen:
+            ordered.append((disc, items))
+    return ordered
+
+
+def _format_journal_label(j: Journal) -> str:
+    if j.short_name and j.short_name.lower() != j.name.lower():
+        return f"{j.name} ({j.short_name})"
+    return j.name
 
 
 def build_subject(result: DigestResult, prefix: str = "[Monday Paper Digest]") -> str:
@@ -125,6 +152,14 @@ def render_markdown(
         lines.append("### Fetch Warnings")
         for warn in result.warnings:
             lines.append(f"- {warn}")
+        lines.append("")
+
+    if result.journals:
+        lines.append("---")
+        lines.append(f"### Included Journals ({len(result.journals)})")
+        for discipline, items in _group_journals_by_discipline(result.journals, discipline_order):
+            names = ", ".join(_format_journal_label(j) for j in items)
+            lines.append(f"- **{discipline}:** {names}")
         lines.append("")
 
     return "\n".join(lines).strip() + "\n"
@@ -267,6 +302,25 @@ def render_html(
             "</div>"
         )
 
+    journals_recap_html = ""
+    if result.journals:
+        recap_rows: list[str] = []
+        for discipline, items in _group_journals_by_discipline(result.journals, discipline_order):
+            labels = " · ".join(esc(_format_journal_label(j)) for j in items)
+            recap_rows.append(
+                '<div style="margin-bottom:6px;line-height:1.45;">'
+                f'<strong style="color:#334155;">{esc(discipline)}:</strong> '
+                f'<span style="color:#64748b;">{labels}</span></div>'
+            )
+        journals_recap_html = (
+            '<div style="margin-top:26px;padding:14px 18px;background:#f8fafc;'
+            'border:1px solid #e2e8f0;border-radius:8px;font-size:12px;">'
+            f'<div style="font-weight:700;color:#0f172a;margin-bottom:8px;">'
+            f'Included Journals Recap ({len(result.journals)})</div>'
+            + "".join(recap_rows)
+            + "</div>"
+        )
+
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -285,7 +339,8 @@ def render_html(
     </div>
     {"".join(sections_html)}
     {warnings_html}
-    <div style="margin-top:28px;padding-top:14px;border-top:1px solid #e2e8f0;font-size:12px;color:#94a3b8;text-align:center;">
+    {journals_recap_html}
+    <div style="margin-top:20px;padding-top:14px;border-top:1px solid #e2e8f0;font-size:12px;color:#94a3b8;text-align:center;">
       Automated via GitHub Actions · Crossref &amp; OpenAlex · Edit <code>config.yaml</code> in your repo to customize journals or topics.
     </div>
   </div>

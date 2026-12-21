@@ -19,7 +19,7 @@ from src.fetcher import (
 )
 from src.formatter import build_subject, render_html, render_markdown
 from src.main import load_config, parse_journals
-from src.models import DigestResult, Paper, ReviewedPaper
+from src.models import DigestResult, Journal, Paper, ReviewedPaper
 from src.state import load_seen_dois, normalize_doi, save_seen_dois
 from src.summarizer import infer_methodologies_from_abstract, summarize_with_keywords
 
@@ -30,7 +30,13 @@ class TestConfig(unittest.TestCase):
         cfg = load_config(config_path)
         journals, discipline_order = parse_journals(cfg)
 
-        self.assertEqual(len(journals), 24)
+        self.assertEqual(len(journals), 27)
+        names = {j.name for j in journals}
+        self.assertIn("Public Administration", names)
+        self.assertIn("Journal of Public Economics", names)
+        self.assertIn("Organization Science", names)
+        self.assertIn("Nature Human Behaviour", names)
+        self.assertNotIn("Organization Studies", names)
         self.assertEqual(
             discipline_order,
             [
@@ -343,13 +349,28 @@ class TestStateAndSummarizer(unittest.TestCase):
         self.assertEqual(selected[0].paper.doi, p1.doi)
         self.assertIn("Survey Experiment", selected[0].methodologies)
 
+        sample_journals = [
+            Journal(
+                discipline="Public Administration",
+                name="Journal of Public Administration Research and Theory",
+                short_name="JPART",
+                issns=["1053-1858"],
+            ),
+            Journal(
+                discipline="Economics",
+                name="Journal of Public Economics",
+                short_name="JPubE",
+                issns=["0047-2727"],
+            ),
+        ]
         result = DigestResult(
             run_date="2026-12-21",
             lookback_days=10,
-            total_journals=22,
+            total_journals=len(sample_journals),
             total_fetched=2,
             total_new_candidates=2,
             selected_papers=selected,
+            journals=sample_journals,
             mode="keyword_fallback",
             fallback_reason="Test fallback",
         )
@@ -361,10 +382,14 @@ class TestStateAndSummarizer(unittest.TestCase):
         self.assertIn("Advance Article", md)
         self.assertIn("Jane Doe (Oxford University)", md)
         self.assertIn("*Methodology:* Survey Experiment", md)
+        self.assertIn("### Included Journals (2)", md)
+        self.assertIn("Journal of Public Economics (JPubE)", md)
         self.assertNotIn("This Week at a Glance", md)
         self.assertIn("Advance Article", html_doc)
         self.assertIn("(Oxford University)", html_doc)
         self.assertIn("Method: Survey Experiment", html_doc)
+        self.assertIn("Included Journals Recap (2)", html_doc)
+        self.assertIn("Journal of Public Economics (JPubE)", html_doc)
         self.assertNotIn("This Week at a Glance", html_doc)
         self.assertIn("Open Access PDF", html_doc)
         self.assertIn("Public Administration", html_doc)

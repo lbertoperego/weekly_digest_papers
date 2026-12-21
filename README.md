@@ -2,16 +2,16 @@
 
 A free, customizable, GitHub-hosted tool that runs every Monday morning via **GitHub Actions**, reviews newly published papers (including **Advance Articles / OnlineFirst / Early View**) across your target academic journals using **Crossref + OpenAlex**, filters and summarizes relevant ones with **Google Gemini** (with an automatic keyword-matching fallback), and emails you a clean digest organized by discipline.
 
-## Tracked Journals (Default `config.yaml` — 24 Journals)
+## Tracked Journals (Default `config.yaml` — 27 Journals)
 
 | Discipline | Journals |
 | :--- | :--- |
-| **Public Administration** | JPART, PAR, PMR, IPMJ |
+| **Public Administration** | JPART, PAR, PMR, IPMJ, Public Administration |
 | **Policy** | JPP, PPJ, JPAM |
 | **Political Science** | APSR, AJPS, JOP, BJPS |
-| **Economics** | AER, AEJ: Applied Economics, QJE, JPE, JLEO |
-| **Management** | SMJ, AMJ, Management Science, ASQ, Organization Studies |
-| **General Science** | Nature, PNAS, Science *(smartly pre-filtered to skip unrelated natural-science papers)* |
+| **Economics** | AER, AEJ: Applied Economics, QJE, JPE, JLEO, Journal of Public Economics |
+| **Management** | SMJ, AMJ, Management Science, ASQ, Organization Science |
+| **General Science** | Nature, PNAS, Science, Nature Human Behaviour |
 
 ## Tracked Research Topics (Default `config.yaml`)
 

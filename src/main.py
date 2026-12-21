@@ -136,6 +136,7 @@ def run(args: argparse.Namespace) -> int:
         total_fetched=len(fetched_papers),
         total_new_candidates=len(new_candidates),
         selected_papers=selected,
+        journals=journals,
         mode=mode,
         model_used=model_used,
         fallback_reason=fallback_reason,

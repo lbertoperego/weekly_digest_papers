@@ -37,6 +37,11 @@ journals:
     short_name: "IPMJ"
     issns: ["1096-7494", "1559-3169"]
 
+  - discipline: "Public Administration"
+    name: "Public Administration"
+    short_name: "PA"
+    issns: ["0033-3298", "1467-9299"]
+
   - discipline: "Policy"
     name: "Journal of Public Policy"
     short_name: "JPP"
@@ -97,6 +102,11 @@ journals:
     short_name: "JLEO"
     issns: ["8756-6222", "1465-7341"]
 
+  - discipline: "Economics"
+    name: "Journal of Public Economics"
+    short_name: "JPubE"
+    issns: ["0047-2727", "1879-2316"]
+
   - discipline: "Management"
     name: "Strategic Management Journal"
     short_name: "SMJ"
@@ -118,9 +128,9 @@ journals:
     issns: ["0001-8392", "1930-3815"]
 
   - discipline: "Management"
-    name: "Organization Studies"
-    short_name: "OS"
-    issns: ["0170-8406", "1741-3044"]
+    name: "Organization Science"
+    short_name: "OrgSci"
+    issns: ["1047-7039", "1526-5455"]
 
   - discipline: "General Science"
     name: "Nature"
@@ -139,6 +149,11 @@ journals:
     short_name: "Science"
     issns: ["0036-8075", "1095-9203"]
     high_volume: true
+
+  - discipline: "General Science"
+    name: "Nature Human Behaviour"
+    short_name: "NHB"
+    issns: ["2397-3374"]
 
 interests:
   # Plain-English description sent to Gemini for semantic relevance scoring.
