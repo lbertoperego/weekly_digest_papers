@@ -32,6 +32,11 @@ journals:
     short_name: "PMR"
     issns: ["1471-9037", "1471-9045"]
 
+  - discipline: "Public Administration"
+    name: "International Public Management Journal"
+    short_name: "IPMJ"
+    issns: ["1096-7494", "1559-3169"]
+
   - discipline: "Policy"
     name: "Journal of Public Policy"
     short_name: "JPP"
@@ -111,6 +116,11 @@ journals:
     name: "Administrative Science Quarterly"
     short_name: "ASQ"
     issns: ["0001-8392", "1930-3815"]
+
+  - discipline: "Management"
+    name: "Organization Studies"
+    short_name: "OS"
+    issns: ["0170-8406", "1741-3044"]
 
   - discipline: "General Science"
     name: "Nature"

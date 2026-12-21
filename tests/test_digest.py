@@ -30,7 +30,7 @@ class TestConfig(unittest.TestCase):
         cfg = load_config(config_path)
         journals, discipline_order = parse_journals(cfg)
 
-        self.assertEqual(len(journals), 22)
+        self.assertEqual(len(journals), 24)
         self.assertEqual(
             discipline_order,
             [

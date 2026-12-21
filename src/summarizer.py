@@ -164,7 +164,10 @@ def _get_gemini_schema() -> type[Any]:
     from pydantic import BaseModel, Field
 
     class PaperAssessment(BaseModel):
-        doi: str = Field(description="Exact DOI string of the paper.")
+        paper_id: int = Field(
+            ge=1,
+            description="Exact integer PAPER_ID of the paper from the candidate list.",
+        )
         relevance_score: int = Field(
             ge=1,
             le=10,
@@ -226,7 +229,7 @@ def _build_batch_prompt(
         )
         advance_tag = " [Advance Article]" if p.is_advance else ""
         entries.append(
-            f"[{idx}] DOI: {p.doi}\n"
+            f"PAPER_ID: {idx}\n"
             f"Journal: {p.journal_name} ({p.discipline}){advance_tag}\n"
             f"Title: {p.title}\n"
             f"Authors: {p.authors_display}\n"
@@ -237,7 +240,7 @@ def _build_batch_prompt(
     if include_json_schema_hint:
         schema_hint = (
             '\nReturn ONLY valid JSON matching this exact shape:\n'
-            '{"relevant_papers": [{"doi": "...", "relevance_score": 8, '
+            '{"relevant_papers": [{"paper_id": 1, "relevance_score": 8, '
             '"matched_topics": ["Topic 1"], "methodologies": ["Survey Experiment"], '
             '"summary": "2-3 sentences.", "why_it_matters": "1 sentence."}]}\n'
         )
@@ -265,7 +268,7 @@ def _build_batch_prompt(
         "- For each selected paper, write a crisp 2-3 sentence `summary` (grounded strictly in the provided title/abstract; "
         "if no abstract is provided, state briefly what the title indicates without inventing findings) and a 1-sentence "
         "`why_it_matters`.\n"
-        "- Return the EXACT `doi` string as given."
+        "- Return the EXACT integer `paper_id` corresponding to the paper you summarized."
         f"{schema_hint}\n\n"
         f"CANDIDATE PAPERS:\n\n{papers_block}"
     )
@@ -388,8 +391,12 @@ def _review_with_github_models(
             for item in data.get("relevant_papers", []):
                 if not isinstance(item, dict):
                     continue
-                doi_key = normalize_doi(str(item.get("doi", "")))
-                paper = by_doi.get(doi_key)
+                paper: Optional[Paper] = None
+                raw_pid = item.get("paper_id")
+                if isinstance(raw_pid, int) and 1 <= raw_pid <= len(chunk):
+                    paper = chunk[raw_pid - 1]
+                elif item.get("doi"):
+                    paper = by_doi.get(normalize_doi(str(item.get("doi", ""))))
                 score = int(item.get("relevance_score", 0))
                 if not paper or score < min_relevance_score:
                     continue
@@ -583,9 +590,10 @@ def review_and_compile(
                     if used_model not in models_used:
                         models_used.append(used_model)
                     for item in parsed.relevant_papers:
-                        doi_key = normalize_doi(item.doi)
-                        paper = by_doi.get(doi_key)
-                        if not paper or item.relevance_score < min_relevance_score:
+                        if not (1 <= item.paper_id <= len(chunk)):
+                            continue
+                        paper = chunk[item.paper_id - 1]
+                        if item.relevance_score < min_relevance_score:
                             continue
                         methods = _normalize_methodologies(
                             item.methodologies, paper.abstract, allowed_methods

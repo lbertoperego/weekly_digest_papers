@@ -2,20 +2,34 @@
 
 A free, customizable, GitHub-hosted tool that runs every Monday morning via **GitHub Actions**, reviews newly published papers (including **Advance Articles / OnlineFirst / Early View**) across your target academic journals using **Crossref + OpenAlex**, filters and summarizes relevant ones with **Google Gemini** (with an automatic keyword-matching fallback), and emails you a clean digest organized by discipline.
 
-## Tracked Journals (Default `config.yaml`)
+## Tracked Journals (Default `config.yaml` — 24 Journals)
 
 | Discipline | Journals |
 | :--- | :--- |
-| **Public Administration** | JPART, PAR, PMR |
+| **Public Administration** | JPART, PAR, PMR, IPMJ |
 | **Policy** | JPP, PPJ, JPAM |
 | **Political Science** | APSR, AJPS, JOP, BJPS |
 | **Economics** | AER, AEJ: Applied Economics, QJE, JPE, JLEO |
-| **Management** | SMJ, AMJ, Management Science, ASQ |
+| **Management** | SMJ, AMJ, Management Science, ASQ, Organization Studies |
 | **General Science** | Nature, PNAS, Science *(smartly pre-filtered to skip unrelated natural-science papers)* |
 
 ## Tracked Research Topics (Default `config.yaml`)
 
 Bureaucratic behaviour, corruption, administrative capacity, artificial intelligence, patronage, bureaucratic selection, performance management, targeting & gaming, government reform, and strategy.
+
+---
+
+## Want Your Own Digest? Fork & Customize in 3 Minutes
+
+Anyone can create their own free automated Monday digest without installing anything locally:
+
+1. **Click `Fork`** at the top-right of this GitHub repository to create your own copy *(secrets are never shared across forks)*.
+2. **Enable GitHub Actions** in your forked repo: open the **Actions** tab and click **"I understand my workflows, go ahead and enable them"**.
+3. **Customize `config.yaml`** directly in GitHub's web editor (pencil icon) to choose your own journals/ISSNs, research topics, methodology tags, and keywords.
+4. *(Optional)* Open `state/seen_dois.json` and reset its contents to `{}` so you receive papers from this past week too.
+5. **Add your private encrypted secrets** (**Settings → Secrets and variables → Actions → New repository secret**):
+   - `EMAIL_FROM`, `EMAIL_TO`, `GMAIL_APP_PASSWORD` *(and optionally a free-tier `GEMINI_API_KEY` from [Google AI Studio](https://aistudio.google.com/)—if omitted, GitHub Models runs free automatically)*.
+6. **Run your first test:** Open **Actions → Monday Journal Digest → Run workflow**. Every Monday at **07:00 UTC**, it will email you automatically!
 
 ---
 
