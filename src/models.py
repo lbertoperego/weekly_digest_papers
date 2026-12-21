@@ -75,7 +75,7 @@ class DigestResult:
     total_fetched: int
     total_new_candidates: int
     selected_papers: list[ReviewedPaper] = field(default_factory=list)
-    mode: str = "gemini"  # "gemini" | "github_models" | "keyword_fallback" | "empty"
+    mode: str = "gemini"  # "gemini" | "keyword_fallback" | "empty"
     model_used: Optional[str] = None
     fallback_reason: Optional[str] = None
     warnings: list[str] = field(default_factory=list)

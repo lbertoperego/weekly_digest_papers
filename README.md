@@ -28,7 +28,8 @@ Anyone can create their own free automated Monday digest without installing anyt
 3. **Customize `config.yaml`** directly in GitHub's web editor (pencil icon) to choose your own journals/ISSNs, research topics, methodology tags, and keywords.
 4. *(Optional)* Open `state/seen_dois.json` and reset its contents to `{}` so you receive papers from this past week too.
 5. **Add your private encrypted secrets** (**Settings → Secrets and variables → Actions → New repository secret**):
-   - `EMAIL_FROM`, `EMAIL_TO`, `GMAIL_APP_PASSWORD` *(and optionally a free-tier `GEMINI_API_KEY` from [Google AI Studio](https://aistudio.google.com/)—if omitted, GitHub Models runs free automatically)*.
+   - `GEMINI_API_KEY` *(free tier from [Google AI Studio](https://aistudio.google.com/)—if omitted, automatic keyword-matching fallback runs with zero API keys)*
+   - `EMAIL_FROM`, `EMAIL_TO`, `GMAIL_APP_PASSWORD`
 6. **Run your first test:** Open **Actions → Monday Journal Digest → Run workflow**. Every Monday at **07:00 UTC**, it will email you automatically!
 
 ---
@@ -71,7 +72,7 @@ In your GitHub repo, go to **Settings → Secrets and variables → Actions → 
 | `EMAIL_FROM` | Yes | Sender Gmail address (e.g. `yourname@gmail.com`) |
 | `EMAIL_TO` | Yes | Recipient email (comma-separated for multiple recipients) |
 | `GMAIL_APP_PASSWORD` | Yes (for Gmail) | 16-character Gmail App Password |
-| `GEMINI_API_KEY` | Optional | Free-tier Google AI Studio key *(if omitted or depleted, GitHub Actions automatically falls back to free GitHub Models `openai/gpt-4o-mini` via `GITHUB_TOKEN`, then keyword matching)* |
+| `GEMINI_API_KEY` | Recommended | Free-tier Google AI Studio key *(if omitted or temporarily unavailable, automatic keyword-matching fallback runs per batch)* |
 | `RESEND_API_KEY` | If using Resend | Your Resend API key (only if `email.provider: "resend"`) |
 | `OPENALEX_API_KEY` | Optional | Free key from [openalex.org](https://openalex.org) (not needed for 22 journals) |
 
@@ -89,7 +90,7 @@ After that, it runs automatically every Monday at **07:00 UTC** (edit the `cron`
 Edit `config.yaml` directly on GitHub whenever you want to:
 - **Add or remove journals:** Add an entry with `discipline`, `name`, `short_name`, and `issns` (find any journal's ISSN on Crossref or OpenAlex).
 - **Adjust topics or strictness:** Edit `interests.profile`, `interests.topics`, `interests.keywords`, or `llm.min_relevance_score` (1–10).
-- **Switch Gemini models:** Update `llm.model` (default: `gemini-3.8-flash`) or `llm.fallback_models`.
+- **Switch Gemini models:** Update `llm.model` (default: `gemini-3.1-flash-lite`) or `llm.fallback_models`.
 - **Switch email provider:** Change `email.provider` between `"gmail"` and `"resend"`.
 
 ---

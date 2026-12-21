@@ -1,20 +1,14 @@
 from __future__ import annotations
 
-import json
 import logging
 import os
 import re
 import time
 from typing import Any, Optional
 
-import requests
-
 from .models import Paper, ReviewedPaper
-from .state import normalize_doi
 
 logger = logging.getLogger(__name__)
-
-GITHUB_MODELS_URL = "https://models.github.ai/inference/chat/completions"
 
 DEFAULT_METHODOLOGIES = [
     "Survey Experiment",
@@ -215,7 +209,6 @@ def _build_batch_prompt(
     topics: list[str],
     methodologies: list[str],
     min_score: int,
-    include_json_schema_hint: bool = False,
     max_abstract_chars: int = 1600,
 ) -> str:
     topics_str = ", ".join(topics)
@@ -234,15 +227,6 @@ def _build_batch_prompt(
             f"Title: {p.title}\n"
             f"Authors: {p.authors_display}\n"
             f"Abstract: {abstract_text}"
-        )
-
-    schema_hint = ""
-    if include_json_schema_hint:
-        schema_hint = (
-            '\nReturn ONLY valid JSON matching this exact shape:\n'
-            '{"relevant_papers": [{"paper_id": 1, "relevance_score": 8, '
-            '"matched_topics": ["Topic 1"], "methodologies": ["Survey Experiment"], '
-            '"summary": "2-3 sentences.", "why_it_matters": "1 sentence."}]}\n'
         )
 
     papers_block = "\n\n---\n\n".join(entries)
@@ -268,8 +252,7 @@ def _build_batch_prompt(
         "- For each selected paper, write a crisp 2-3 sentence `summary` (grounded strictly in the provided title/abstract; "
         "if no abstract is provided, state briefly what the title indicates without inventing findings) and a 1-sentence "
         "`why_it_matters`.\n"
-        "- Return the EXACT integer `paper_id` corresponding to the paper you summarized."
-        f"{schema_hint}\n\n"
+        "- Return the EXACT integer `paper_id` corresponding to the paper you summarized.\n\n"
         f"CANDIDATE PAPERS:\n\n{papers_block}"
     )
 
@@ -296,7 +279,6 @@ def _call_gemini_structured(
                 ),
             )
             if response.parsed is not None:
-                # Promote working model to the front for subsequent batches.
                 if models_to_try[0] != model_name:
                     models_to_try.remove(model_name)
                     models_to_try.insert(0, model_name)
@@ -314,7 +296,6 @@ def _call_gemini_structured(
             if "404" in err_text or "NOT_FOUND" in err_text:
                 dead_models.append(model_name)
             elif any(code in err_text for code in ("401", "402", "API_KEY_INVALID")):
-                # Fatal account/key error; skip remaining Gemini models immediately.
                 break
 
     for dead in dead_models:
@@ -322,116 +303,6 @@ def _call_gemini_structured(
             models_to_try.remove(dead)
 
     raise RuntimeError(f"All Gemini models failed ({models_to_try}): {last_exc}")
-
-
-def _call_github_models_json(
-    token: str,
-    model: str,
-    prompt: str,
-    timeout: int = 60,
-) -> dict[str, Any]:
-    resp = requests.post(
-        GITHUB_MODELS_URL,
-        headers={
-            "Authorization": f"Bearer {token}",
-            "Content-Type": "application/json",
-        },
-        json={
-            "model": model,
-            "temperature": 0.2,
-            "response_format": {"type": "json_object"},
-            "messages": [
-                {
-                    "role": "system",
-                    "content": "You are a precise academic research assistant. Always respond with valid JSON only.",
-                },
-                {"role": "user", "content": prompt},
-            ],
-        },
-        timeout=timeout,
-    )
-    resp.raise_for_status()
-    content = resp.json()["choices"][0]["message"]["content"]
-    cleaned = content.strip()
-    if cleaned.startswith("```"):
-        cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", cleaned, flags=re.DOTALL).strip()
-    return json.loads(cleaned)
-
-
-def _review_with_github_models(
-    papers: list[Paper],
-    profile: str,
-    topics: list[str],
-    methodologies: list[str],
-    token: str,
-    model: str,
-    min_relevance_score: int,
-    max_papers: int,
-    batch_size: int,
-) -> list[ReviewedPaper]:
-    by_doi = {p.doi: p for p in papers}
-    reviewed: list[ReviewedPaper] = []
-    any_succeeded = False
-    errors: list[str] = []
-
-    for start in range(0, len(papers), batch_size):
-        chunk = papers[start : start + batch_size]
-        prompt = _build_batch_prompt(
-            chunk,
-            profile,
-            topics,
-            methodologies,
-            min_relevance_score,
-            include_json_schema_hint=True,
-            max_abstract_chars=900,
-        )
-        try:
-            data = _call_github_models_json(token=token, model=model, prompt=prompt)
-            any_succeeded = True
-            for item in data.get("relevant_papers", []):
-                if not isinstance(item, dict):
-                    continue
-                paper: Optional[Paper] = None
-                raw_pid = item.get("paper_id")
-                if isinstance(raw_pid, int) and 1 <= raw_pid <= len(chunk):
-                    paper = chunk[raw_pid - 1]
-                elif item.get("doi"):
-                    paper = by_doi.get(normalize_doi(str(item.get("doi", ""))))
-                score = int(item.get("relevance_score", 0))
-                if not paper or score < min_relevance_score:
-                    continue
-                matched = item.get("matched_topics") or ["General Match"]
-                methods = _normalize_methodologies(
-                    item.get("methodologies"), paper.abstract, methodologies
-                )
-                reviewed.append(
-                    ReviewedPaper(
-                        paper=paper,
-                        relevance_score=max(1, min(10, score)),
-                        matched_topics=[str(t) for t in matched[:3]],
-                        methodologies=methods,
-                        summary=str(item.get("summary", "")).strip(),
-                        why_it_matters=str(item.get("why_it_matters", "")).strip(),
-                    )
-                )
-        except Exception as exc:
-            logger.warning("GitHub Models batch failed (%s): %s", model, exc)
-            errors.append(str(exc))
-
-    if not any_succeeded:
-        raise RuntimeError("; ".join(errors) or "GitHub Models returned no batches")
-
-    deduped: dict[str, ReviewedPaper] = {}
-    for item in reviewed:
-        existing = deduped.get(item.paper.doi)
-        if not existing or item.relevance_score > existing.relevance_score:
-            deduped[item.paper.doi] = item
-
-    return sorted(
-        deduped.values(),
-        key=lambda r: (r.relevance_score, r.paper.published_date),
-        reverse=True,
-    )[:max_papers]
 
 
 def summarize_with_keywords(
@@ -491,9 +362,8 @@ def review_and_compile(
     topics: list[str],
     keywords: list[str],
     methodologies: Optional[list[str]] = None,
-    primary_model: str = "gemini-3.8-flash",
+    primary_model: str = "gemini-3.1-flash-lite",
     fallback_models: Optional[list[str]] = None,
-    github_models_fallback: Optional[str] = "openai/gpt-4o-mini",
     min_relevance_score: int = 6,
     max_papers: int = 20,
     batch_size: int = 35,
@@ -501,10 +371,9 @@ def review_and_compile(
 ) -> tuple[list[ReviewedPaper], str, Optional[str], Optional[str]]:
     """Return (selected_papers, mode, model_used, fallback_reason).
 
-    Provider chain (all free tier):
-      1. Google Gemini API (`GEMINI_API_KEY`)
-      2. GitHub Models API (`GITHUB_TOKEN` in GitHub Actions, `permissions: models: read`)
-      3. Local keyword-matching fallback
+    Provider chain (100% free):
+      1. Google Gemini API free tier (`GEMINI_API_KEY`) with automatic retries on 503/429
+      2. Per-batch local keyword-matching fallback so no papers are ever dropped
     """
     if not papers:
         return [], "empty", None, None
@@ -526,7 +395,6 @@ def review_and_compile(
     gemini_error: Optional[str] = None
     gemini_fatal = False
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
-    gh_token = os.getenv("GITHUB_TOKEN", "").strip()
 
     gemini_client: Any = None
     gemini_schema: Any = None
@@ -552,30 +420,32 @@ def review_and_compile(
         gemini_error = "GEMINI_API_KEY is not set"
         gemini_fatal = True
 
-    by_doi = {p.doi: p for p in papers}
     reviewed: list[ReviewedPaper] = []
     providers_used: list[str] = []
     models_used: list[str] = []
     fallback_notes: list[str] = []
 
     total_batches = (len(papers) + batch_size - 1) // batch_size
+    retry_delays = (5, 15)
+
     for batch_idx, start in enumerate(range(0, len(papers), batch_size), start=1):
         chunk = papers[start : start + batch_size]
         batch_done = False
 
-        # Tier 1: Google Gemini API (with 1 brief retry if every model 503s).
+        # Tier 1: Google Gemini API (up to 3 attempts with backoff on transient 503/429).
         if gemini_client is not None and not gemini_fatal and models_to_try:
             prompt = _build_batch_prompt(
                 chunk, profile, topics, allowed_methods, min_relevance_score
             )
-            for attempt in range(2):
+            for attempt in range(len(retry_delays) + 1):
                 logger.info(
-                    "Scoring batch %d/%d (%d papers) with Gemini (%s, attempt %d/2)...",
+                    "Scoring batch %d/%d (%d papers) with Gemini (%s, attempt %d/%d)...",
                     batch_idx,
                     total_batches,
                     len(chunk),
                     models_to_try[0],
                     attempt + 1,
+                    len(retry_delays) + 1,
                 )
                 try:
                     parsed, used_model = _call_gemini_structured(
@@ -615,44 +485,21 @@ def review_and_compile(
                     if any(code in err_text for code in ("401", "402", "API_KEY_INVALID")):
                         gemini_fatal = True
                         break
-                    if attempt == 0 and ("503" in err_text or "429" in err_text or "UNAVAILABLE" in err_text):
-                        logger.info("Transient Gemini 503/429 on batch %d; retrying in 5s...", batch_idx)
-                        time.sleep(5)
+                    is_transient = any(
+                        code in err_text for code in ("503", "429", "UNAVAILABLE", "RESOURCE_EXHAUSTED")
+                    )
+                    if is_transient and attempt < len(retry_delays):
+                        delay = retry_delays[attempt]
+                        logger.info(
+                            "Transient Gemini 503/429 on batch %d; retrying in %ds...",
+                            batch_idx,
+                            delay,
+                        )
+                        time.sleep(delay)
                         continue
                     break
 
-        # Tier 2: Free GitHub Models API (automatic per-batch fallback in GitHub Actions).
-        if not batch_done and gh_token and github_models_fallback:
-            logger.info(
-                "Falling back batch %d/%d (%d papers) to GitHub Models (%s)...",
-                batch_idx,
-                total_batches,
-                len(chunk),
-                github_models_fallback,
-            )
-            try:
-                gh_reviewed = _review_with_github_models(
-                    papers=chunk,
-                    profile=profile,
-                    topics=topics,
-                    methodologies=allowed_methods,
-                    token=gh_token,
-                    model=github_models_fallback,
-                    min_relevance_score=min_relevance_score,
-                    max_papers=len(chunk),
-                    batch_size=12,
-                )
-                reviewed.extend(gh_reviewed)
-                batch_done = True
-                if "github_models" not in providers_used:
-                    providers_used.append("github_models")
-                if github_models_fallback not in models_used:
-                    models_used.append(github_models_fallback)
-            except Exception as exc:
-                logger.warning("GitHub Models fallback failed on batch %d: %s", batch_idx, exc)
-                fallback_notes.append(f"Batch {batch_idx}: GitHub Models failed ({exc})")
-
-        # Tier 3: Keyword fallback for this batch so zero papers are ever dropped.
+        # Tier 2: Per-batch keyword fallback so zero papers are ever dropped.
         if not batch_done:
             logger.warning(
                 "Using keyword fallback for batch %d/%d (%d papers).",
@@ -687,16 +534,12 @@ def review_and_compile(
         reverse=True,
     )[:max_papers]
 
-    if "gemini" in providers_used and "github_models" in providers_used:
-        return selected, "gemini", " + ".join(models_used), None
     if "gemini" in providers_used:
         return selected, "gemini", " + ".join(models_used), None
-    if "github_models" in providers_used:
-        return selected, "github_models", github_models_fallback, None
 
     reason = (
         "; ".join(fallback_notes)
         if fallback_notes
-        else f"{gemini_error or 'No AI provider available'}; used automatic keyword fallback."
+        else f"{gemini_error or 'GEMINI_API_KEY is not set'}; used automatic keyword fallback."
     )
     return selected, "keyword_fallback", None, reason

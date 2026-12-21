@@ -78,9 +78,6 @@ def render_markdown(
     if result.mode == "gemini" and result.model_used:
         lines.append(f"> Curated with Google Gemini (`{result.model_used}`).")
         lines.append("")
-    elif result.mode == "github_models" and result.model_used:
-        lines.append(f"> Curated with GitHub Models (`{result.model_used}`).")
-        lines.append("")
     elif result.mode == "keyword_fallback":
         reason = result.fallback_reason or "Keyword fallback mode active."
         lines.append(f"> **Note (Keyword Fallback):** {reason}")
@@ -150,11 +147,6 @@ def render_html(
         mode_banner = (
             f'<div style="font-size:12px;color:#475569;margin-top:6px;">'
             f'Curated by Google Gemini (<code>{esc(result.model_used)}</code>)</div>'
-        )
-    elif result.mode == "github_models" and result.model_used:
-        mode_banner = (
-            f'<div style="font-size:12px;color:#475569;margin-top:6px;">'
-            f'Curated by GitHub Models (<code>{esc(result.model_used)}</code>)</div>'
         )
     elif result.mode == "keyword_fallback":
         reason = esc(result.fallback_reason or "Automatic keyword fallback was used.")

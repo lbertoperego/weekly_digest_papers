@@ -309,15 +309,12 @@ interests:
 
 llm:
   # Primary free-tier Gemini model (via official `google-genai` SDK).
-  model: "gemini-3.5-flash-lite"
+  model: "gemini-3.1-flash-lite"
   # Automatically tried in order if the primary model is unavailable or rate-limited.
   fallback_models:
+    - "gemini-3.5-flash-lite"
     - "gemini-3.6-flash"
-    - "gemini-3.1-flash-lite"
     - "gemini-3.8-flash"
-  # Automatic 100% free AI fallback inside GitHub Actions using the built-in GITHUB_TOKEN
-  # (zero external API keys required; used automatically if GEMINI_API_KEY is missing or depleted).
-  github_models_fallback: "openai/gpt-4o-mini"
   # Minimum relevance score (1-10) required for a paper to appear in the Monday digest.
   min_relevance_score: 6
   # Cap the digest length so the Monday email stays concise and readable.
