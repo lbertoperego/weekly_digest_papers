@@ -8,8 +8,10 @@ from pathlib import Path
 
 from src.fetcher import (
     clean_abstract,
+    extract_authors_and_affiliations,
     is_advance_article,
     is_excluded_title,
+    merge_openalex_authorships,
     parse_crossref_date,
     reconstruct_openalex_abstract,
     should_keep_high_volume_paper,
@@ -88,6 +90,60 @@ class TestFetcherHelpers(unittest.TestCase):
         self.assertTrue(is_excluded_title("Book Review: Bureaucracy Today", patterns))
         self.assertFalse(is_excluded_title("AI Adoption and Bureaucratic Discretion", patterns))
 
+    def test_extract_and_merge_author_affiliations(self) -> None:
+        raw_authors = [
+            {
+                "given": "Victor",
+                "family": "Lapuente Gine",
+                "affiliation": [
+                    {"name": "Department of Political Science, University of Gothenburg, Sweden"}
+                ],
+            },
+            {
+                "given": "Kohei",
+                "family": "Suzuki",
+                "affiliation": [],
+            },
+        ]
+        names, affs = extract_authors_and_affiliations(raw_authors)
+        self.assertEqual(names, ["Victor Lapuente Gine", "Kohei Suzuki"])
+        self.assertIn("University of Gothenburg", affs["Victor Lapuente Gine"])
+        self.assertNotIn("Kohei Suzuki", affs)
+
+        paper = Paper(
+            doi="10.1093/jopart/muag039",
+            title="Merit and the Tyranny of Friends",
+            authors=names,
+            author_affiliations=affs,
+            journal_name="Journal of Public Administration Research and Theory",
+            journal_short_name="JPART",
+            discipline="Public Administration",
+            published_date="2026-12-17",
+            url="https://doi.org/10.1093/jopart/muag039",
+        )
+        merge_openalex_authorships(
+            paper,
+            [
+                {
+                    "author": {"display_name": "Victor Lapuente"},
+                    "institutions": [{"display_name": "University of Gothenburg"}],
+                    "raw_affiliation_strings": [],
+                },
+                {
+                    "author": {"display_name": "Kohei Suzuki"},
+                    "institutions": [{"display_name": "Leiden University"}],
+                    "raw_affiliation_strings": [],
+                },
+            ],
+        )
+        # Canonical OpenAlex display_name replaces verbose raw Crossref string and fills missing ones.
+        self.assertEqual(paper.author_affiliations["Victor Lapuente Gine"], "University of Gothenburg")
+        self.assertEqual(paper.author_affiliations["Kohei Suzuki"], "Leiden University")
+        self.assertEqual(
+            paper.authors_display,
+            "Victor Lapuente Gine (University of Gothenburg), Kohei Suzuki (Leiden University)",
+        )
+
     def test_high_volume_prefilter(self) -> None:
         bio_paper = Paper(
             doi="10.1038/bio1",
@@ -160,6 +216,10 @@ class TestStateAndSummarizer(unittest.TestCase):
             doi="10.1093/jpart/1",
             title="Patronage, Bureaucratic Selection, and Administrative Capacity",
             authors=["Jane Doe", "John Smith"],
+            author_affiliations={
+                "Jane Doe": "Oxford University",
+                "John Smith": "LSE",
+            },
             journal_name="Journal of Public Administration Research and Theory",
             journal_short_name="JPART",
             discipline="Public Administration",
@@ -207,7 +267,9 @@ class TestStateAndSummarizer(unittest.TestCase):
 
         self.assertIn("1 relevant paper", subject)
         self.assertIn("Advance Article", md)
+        self.assertIn("Jane Doe (Oxford University)", md)
         self.assertIn("Advance Article", html_doc)
+        self.assertIn("(Oxford University)", html_doc)
         self.assertIn("Open Access PDF", html_doc)
         self.assertIn("Public Administration", html_doc)
 

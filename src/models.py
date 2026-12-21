@@ -25,18 +25,35 @@ class Paper:
     url: str
     abstract: str = ""
     is_advance: bool = False
+    author_affiliations: dict[str, str] = field(default_factory=dict)
     oa_url: Optional[str] = None
     openalex_domain: Optional[str] = None
     openalex_field: Optional[str] = None
     high_volume_journal: bool = False
 
+    def displayed_authors_with_affiliations(self) -> tuple[list[tuple[str, str]], int]:
+        """Return ([(author_name, affiliation_or_empty), ...], total_author_count)."""
+        if not self.authors:
+            return [], 0
+        limit = len(self.authors) if len(self.authors) <= 4 else 3
+        items = [
+            (name, self.author_affiliations.get(name, "").strip())
+            for name in self.authors[:limit]
+        ]
+        return items, len(self.authors)
+
     @property
     def authors_display(self) -> str:
-        if not self.authors:
+        items, total = self.displayed_authors_with_affiliations()
+        if not items:
             return "Unknown authors"
-        if len(self.authors) <= 4:
-            return ", ".join(self.authors)
-        return f"{', '.join(self.authors[:3])} et al. ({len(self.authors)} authors)"
+        formatted = [
+            f"{name} ({aff})" if aff else name
+            for name, aff in items
+        ]
+        if total <= 4:
+            return ", ".join(formatted)
+        return f"{', '.join(formatted)} et al. ({total} authors)"
 
 
 @dataclass

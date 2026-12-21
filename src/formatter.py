@@ -231,6 +231,24 @@ def render_html(
                     if item.why_it_matters
                     else ""
                 )
+                author_items, total_authors = p.displayed_authors_with_affiliations()
+                if not author_items:
+                    authors_html = "Unknown authors"
+                else:
+                    parts: list[str] = []
+                    for author_name, aff in author_items:
+                        if aff:
+                            parts.append(
+                                f'<span style="color:#334155;">{esc(author_name)}</span> '
+                                f'<span style="color:#64748b;">({esc(aff)})</span>'
+                            )
+                        else:
+                            parts.append(
+                                f'<span style="color:#334155;">{esc(author_name)}</span>'
+                            )
+                    authors_html = ", ".join(parts)
+                    if total_authors > 4:
+                        authors_html += f" et al. ({total_authors} authors)"
                 cards.append(
                     '<div style="border:1px solid #e2e8f0;border-radius:8px;padding:16px 18px;'
                     'margin-bottom:14px;background:#ffffff;">'
@@ -241,7 +259,7 @@ def render_html(
                     '<div style="font-size:16px;font-weight:700;line-height:1.35;margin-bottom:4px;">'
                     f'<a href="{esc(p.url)}" style="color:#0f172a;text-decoration:none;">'
                     f"{esc(p.title)}</a></div>"
-                    f'<div style="font-size:12px;color:#64748b;">{esc(p.authors_display)} '
+                    f'<div style="font-size:12px;line-height:1.45;color:#64748b;">{authors_html} '
                     f'· {esc(p.published_date)}{oa_link}</div>'
                     f'<div style="margin-top:4px;">{topic_pills}</div>'
                     f"{summary_p}{why_p}"

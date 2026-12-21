@@ -117,10 +117,30 @@ def parse_crossref_date(date_obj: Optional[dict[str, Any]]) -> Optional[date]:
         return None
 
 
-def extract_authors(raw_authors: Optional[list[dict[str, Any]]]) -> list[str]:
+def clean_affiliation(raw: str, max_chars: int = 90) -> str:
+    if not raw:
+        return ""
+    text = html.unescape(raw)
+    text = re.sub(r"<[^>]+>", " ", text)
+    # Remove email addresses or correspondence notes often embedded in raw affiliations.
+    text = re.sub(r"\S+@\S+", "", text)
+    text = re.sub(r"\b(?:e-?mail|correspondence)\s*:?", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s+", " ", text).strip(" ,;.-")
+    if len(text) <= max_chars:
+        return text
+    truncated = text[: max_chars - 1].rsplit(",", 1)[0].strip(" ,;.-")
+    if len(truncated) >= 25:
+        return truncated + "…"
+    return text[: max_chars - 1].rstrip(" ,;.-") + "…"
+
+
+def extract_authors_and_affiliations(
+    raw_authors: Optional[list[dict[str, Any]]],
+) -> tuple[list[str], dict[str, str]]:
     if not raw_authors:
-        return []
+        return [], {}
     names: list[str] = []
+    affiliations: dict[str, str] = {}
     for author in raw_authors:
         if not isinstance(author, dict):
             continue
@@ -128,12 +148,112 @@ def extract_authors(raw_authors: Optional[list[dict[str, Any]]]) -> list[str]:
         family = (author.get("family") or "").strip()
         name = (author.get("name") or "").strip()
         if given and family:
-            names.append(f"{given} {family}")
+            full_name = f"{given} {family}"
         elif family:
-            names.append(family)
+            full_name = family
         elif name:
-            names.append(name)
+            full_name = name
+        else:
+            continue
+        names.append(full_name)
+
+        raw_affs = author.get("affiliation") or []
+        cleaned_affs: list[str] = []
+        if isinstance(raw_affs, list):
+            for aff_obj in raw_affs:
+                if isinstance(aff_obj, dict) and aff_obj.get("name"):
+                    cleaned = clean_affiliation(str(aff_obj["name"]))
+                    if cleaned and cleaned not in cleaned_affs:
+                        cleaned_affs.append(cleaned)
+        if cleaned_affs:
+            affiliations[full_name] = "; ".join(cleaned_affs[:2])
+    return names, affiliations
+
+
+def extract_authors(raw_authors: Optional[list[dict[str, Any]]]) -> list[str]:
+    names, _ = extract_authors_and_affiliations(raw_authors)
     return names
+
+
+def merge_openalex_authorships(
+    paper: Paper,
+    authorships: Optional[list[dict[str, Any]]],
+) -> None:
+    """Enrich paper author affiliations using OpenAlex authorships.
+
+    Prefers OpenAlex's clean canonical institution display names over verbose
+    raw Crossref strings, falling back to raw affiliation strings only when an
+    author has no existing affiliation.
+    """
+    if not authorships or not isinstance(authorships, list):
+        return
+
+    oa_entries: list[tuple[str, str, str]] = []
+    for entry in authorships:
+        if not isinstance(entry, dict):
+            continue
+        author_obj = entry.get("author") or {}
+        oa_name = (
+            str(author_obj.get("display_name") or "").strip()
+            if isinstance(author_obj, dict)
+            else ""
+        )
+
+        inst_names: list[str] = []
+        for inst in entry.get("institutions") or []:
+            if isinstance(inst, dict) and inst.get("display_name"):
+                name = str(inst["display_name"]).strip()
+                if name and name not in inst_names:
+                    inst_names.append(name)
+        canonical_aff = "; ".join(inst_names[:2])
+
+        raw_aff = ""
+        raw_list = entry.get("raw_affiliation_strings") or []
+        if isinstance(raw_list, list) and raw_list:
+            raw_aff = clean_affiliation(str(raw_list[0]))
+
+        oa_entries.append((oa_name, canonical_aff, raw_aff))
+
+    if not oa_entries:
+        return
+
+    if not paper.authors:
+        for oa_name, canonical_aff, raw_aff in oa_entries:
+            if not oa_name:
+                continue
+            paper.authors.append(oa_name)
+            chosen = canonical_aff or raw_aff
+            if chosen:
+                paper.author_affiliations[oa_name] = chosen
+        return
+
+    if len(oa_entries) == len(paper.authors):
+        for paper_author, (_, canonical_aff, raw_aff) in zip(paper.authors, oa_entries):
+            if canonical_aff:
+                paper.author_affiliations[paper_author] = canonical_aff
+            elif raw_aff and not paper.author_affiliations.get(paper_author):
+                paper.author_affiliations[paper_author] = raw_aff
+        return
+
+    # Fallback: match by normalized surname when author counts differ.
+    def _surname(name: str) -> str:
+        parts = re.findall(r"[a-zA-Z]+", name.lower())
+        return parts[-1] if parts else ""
+
+    by_surname: dict[str, tuple[str, str]] = {}
+    for oa_name, canonical_aff, raw_aff in oa_entries:
+        sn = _surname(oa_name)
+        if sn and sn not in by_surname and (canonical_aff or raw_aff):
+            by_surname[sn] = (canonical_aff, raw_aff)
+
+    for paper_author in paper.authors:
+        sn = _surname(paper_author)
+        if sn in by_surname:
+            canonical_aff, raw_aff = by_surname[sn]
+            if canonical_aff:
+                paper.author_affiliations[paper_author] = canonical_aff
+            elif raw_aff and not paper.author_affiliations.get(paper_author):
+                paper.author_affiliations[paper_author] = raw_aff
 
 
 def is_excluded_title(title: str, compiled_patterns: list[re.Pattern[str]]) -> bool:
@@ -240,11 +360,15 @@ def fetch_journal_crossref(
                 continue
 
             seen_local.add(doi)
+            authors, author_affiliations = extract_authors_and_affiliations(
+                item.get("author")
+            )
             papers.append(
                 Paper(
                     doi=doi,
                     title=title,
-                    authors=extract_authors(item.get("author")),
+                    authors=authors,
+                    author_affiliations=author_affiliations,
                     journal_name=journal.name,
                     journal_short_name=journal.short_name,
                     discipline=journal.discipline,
@@ -287,7 +411,7 @@ def enrich_with_openalex(
         params: dict[str, Any] = {
             "filter": f"doi:{doi_filter}",
             "per-page": len(chunk),
-            "select": "doi,abstract_inverted_index,open_access,primary_topic",
+            "select": "doi,abstract_inverted_index,open_access,primary_topic,authorships",
         }
         if contact_email:
             params["mailto"] = contact_email
@@ -329,6 +453,8 @@ def enrich_with_openalex(
                     paper.openalex_domain = str(domain["display_name"])
                 if isinstance(field_obj, dict) and field_obj.get("display_name"):
                     paper.openalex_field = str(field_obj["display_name"])
+
+            merge_openalex_authorships(paper, work.get("authorships"))
 
         time.sleep(0.15)
 
